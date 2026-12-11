@@ -137,6 +137,7 @@ dialog::backdrop{background:rgba(10,14,24,.5)}
   <div class="actions">
     <a class="btn" id="roster" href="https://claude.ai/artifact/UVoVtVNr8enSwX4hKiFixf?sk=REDACTED_SHARE_KEY" target="_blank" rel="noopener">Team Repository ↗</a>
     <button class="btn" id="btnTeam">Team names</button>
+    <button class="btn" id="btnBackup" title="Download a .json backup and save a copy to Google Drive">Backup</button>
     <button class="btn primary" id="btnNew">+ New process</button>
   </div>
 </div></header>
@@ -402,6 +403,34 @@ function namesFromJson(j){
     if(typeof x.name==='string'&&('bday' in x||'hire' in x||'title' in x||'coach' in x))out.push({name:x.name,title:typeof x.title==='string'?x.title:''});else Object.values(x).forEach(w)}})(j);
   return out;
 }
+
+/* ---------- backup: download .json + save a copy to the Google Drive backups folder ---------- */
+const BACKUP_FOLDER='1AsfKk_CmAGkeY-046Nq6RTSKyqqYSUra';
+async function readAll(name,mem){
+  try{const c=db.collection(name);if(c&&typeof c.get==='function'){const snap=await c.get(),o={};snap.docs.forEach(d=>{o[d.id]=d.data()});return o}}catch(e){}
+  const o={};mem.forEach(x=>{const d=clone(x);const id=d.id;delete d.id;o[id]=d});return o;
+}
+async function backup(){
+  const btn=$('#btnBackup');if(!db||btn.disabled)return;
+  btn.disabled=true;const label=btn.textContent;btn.textContent='Backing up…';
+  const res=[];
+  try{
+    if(cur&&(pending||saving))await flush();
+    const data={exportedAt:new Date().toISOString().slice(0,10),source:'Process Library backup button',
+      procs:await readAll('procs',[...procs.values()]),team:await readAll('team',team)};
+    const text=JSON.stringify(data,null,2),name='process-library-backup-'+new Date().toISOString().slice(0,10)+'.json';
+    const n=Object.keys(data.procs).length;
+    try{const dl=await claude.use('downloads');if(!dl)throw new Error('downloads unavailable');await dl.save({filename:name,data:text});res.push('downloaded')}
+    catch(e){res.push('download failed')}
+    try{const mcp=await claude.use('mcp');if(!mcp)throw new Error('Google Drive unavailable');
+      const input={title:name,parentId:BACKUP_FOLDER,textContent:text,contentMimeType:'application/json',disableConversionToGoogleType:true};
+      const srv=await mcp.server('Google Drive');await srv.create_file(input);res.push('saved to Google Drive')}
+    catch(e){res.push('Google Drive failed: '+((e&&(e.message||e.code))||'error'))}
+    toast(n+' processes: '+res.join(', '));
+  }catch(e){toast('Backup failed: '+((e&&(e.message||e.code))||'error'))}
+  btn.disabled=false;btn.textContent=label;
+}
+$('#btnBackup').addEventListener('click',backup);
 
 /* ---------- events ---------- */
 $('#search').addEventListener('input',()=>{if(cur)closeDetail();else renderList()});
