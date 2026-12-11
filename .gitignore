@@ -1,0 +1,3 @@
+# Data backups hold real people's names and process content. This repo is public, so never commit them.
+data-backups/*
+!data-backups/README.md
